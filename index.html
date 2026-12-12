@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MeltCalc – melt charge calculator</title>
+<meta name="claude:search" content="MeltCalc is a melt charge calculator for foundry and casting work. Enter a base metal, its purity, the target alloy such as Al-4.5Cu-0.5Mg and the casting weight, and it returns grams of base metal and master alloys to weigh out, with burn-off compensation and a composition check.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%94%A5%3C/text%3E%3C/svg%3E">
+<style>
+:root{--bg:#f6f4f0;--card:#fff;--ink:#1f2328;--mute:#5f6670;--line:#e2ded6;--accent:#c2410c;--accent-ink:#fff;--ok:#166534;--okbg:#e8f5ec;--warn:#92400e;--warnbg:#fff4e0;--err:#991b1b;--errbg:#fdeaea;--field:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171a;--card:#1d2024;--ink:#eceae6;--mute:#9aa0a8;--line:#31353b;--accent:#f97316;--accent-ink:#1a1206;--ok:#86efac;--okbg:#14301f;--warn:#fcd34d;--warnbg:#33290f;--err:#fca5a5;--errbg:#361818;--field:#14161a}}
+:root[data-theme="dark"]{--bg:#15171a;--card:#1d2024;--ink:#eceae6;--mute:#9aa0a8;--line:#31353b;--accent:#f97316;--accent-ink:#1a1206;--ok:#86efac;--okbg:#14301f;--warn:#fcd34d;--warnbg:#33290f;--err:#fca5a5;--errbg:#361818;--field:#14161a}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:760px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:1.7rem;margin:.2em 0 .1em;letter-spacing:-.01em}
+.sub{color:var(--mute);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+.card h2{font-size:1.05rem;margin:0 0 12px}
+label{display:block;font-weight:600;font-size:.92rem;margin:12px 0 4px}
+.hint{font-weight:400;color:var(--mute);font-size:.85rem}
+input[type=text],input[type=number],select{width:100%;padding:10px 12px;font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:9px}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:560px){.row{grid-template-columns:1fr}}
+.radio,.check{display:flex;gap:8px;align-items:flex-start;font-weight:400;margin:6px 0}
+.radio input,.check input{margin-top:5px}
+.adlist{max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:9px;padding:6px 10px;margin-top:6px}
+.adlist .check{margin:4px 0;font-size:.92rem}
+.rec{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin-top:8px}
+button{font:inherit;cursor:pointer;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 16px}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700;width:100%;padding:13px;margin-top:16px;font-size:1.05rem}
+.msg{border-radius:9px;padding:10px 12px;margin:8px 0;font-size:.93rem}
+.msg.err{background:var(--errbg);color:var(--err)}.msg.warn{background:var(--warnbg);color:var(--warn)}.msg.ok{background:var(--okbg);color:var(--ok)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:.95rem}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+tr.total td{font-weight:700;border-top:2px solid var(--ink);border-bottom:0}
+.small{color:var(--mute);font-size:.88rem}
+.actions{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+footer{color:var(--mute);font-size:.85rem;margin-top:24px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>MeltCalc</h1>
+<p class="sub">Compositional control for melting and casting. Enter your base metal and target alloy, and get the grams of each material to weigh out.</p>
+
+<div class="card">
+<h2>1. Base metal</h2>
+<div class="row">
+<div><label for="base">Base metal</label><select id="base"></select></div>
+<div><label for="purity">Purity (wt%)</label><input type="number" id="purity" step="any" min="50" max="100"></div>
+</div>
+<label for="imp">Known impurities <span class="hint">(optional, e.g. Fe 0.15, Si 0.08)</span></label>
+<input type="text" id="imp" placeholder="Fe 0.15, Si 0.08" autocomplete="off">
+</div>
+
+<div class="card">
+<h2>2. Target alloy and weight</h2>
+<label for="target">Target composition (wt%) <span class="hint">e.g. Al-4.5Cu-0.5Mg or Cu 4.5, Mg 0.5</span></label>
+<input type="text" id="target" value="Al-4.5Cu-0.5Mg" autocomplete="off" spellcheck="false">
+<label for="weight">Casting weight <span class="hint">e.g. 1000, 500 g or 2.5 kg</span></label>
+<input type="text" id="weight" value="1000 g" autocomplete="off">
+</div>
+
+<div class="card">
+<h2>3. Master alloys</h2>
+<label class="radio"><input type="radio" name="mode" value="auto" checked><span><b>Suggest for me</b><br><span class="small">Picks the most concentrated master alloy that is still easy to weigh.</span></span></label>
+<label class="radio"><input type="radio" name="mode" value="manual"><span><b>I’ll choose</b><br><span class="small">Tick the materials you have, and optionally type your own.</span></span></label>
+<div id="manual" hidden>
+<div class="adlist" id="adlist"></div>
+<label for="custom">Your own master alloy <span class="hint">(optional, comma separated, e.g. Al-30Cu)</span></label>
+<input type="text" id="custom" placeholder="Al-30Cu" autocomplete="off">
+</div>
+</div>
+
+<div class="card">
+<h2>4. Melt losses (burn-off)</h2>
+<label class="check"><input type="checkbox" id="burn" checked><span>Compensate for typical burn-off<br><span class="small">Recovery is the share of an element that ends up in the casting. Edit it if you know your own figure.</span></span></label>
+<div class="rec" id="rec"></div>
+</div>
+
+<button class="primary" id="go">Calculate charge</button>
+
+<div id="out" aria-live="polite"></div>
+
+<footer>Assumes complete dissolution and ideal mixing. Master alloy values are typical commercial nominals, so use the numbers on your supplier’s certificate for real melts.</footer>
+</main>
+<script>
+const DB_RAW = {"_readme":"Edit freely. 'alloying' lists wt% of the alloying elements; the balance is the base metal. Values are typical commercial nominals - check your supplier's certificate.","base_metals":{"Al":{"name":"Aluminum","default_purity":99.7},"Cu":{"name":"Copper","default_purity":99.95},"Mg":{"name":"Magnesium","default_purity":99.9},"Zn":{"name":"Zinc","default_purity":99.99},"Fe":{"name":"Iron","default_purity":99.5},"Ni":{"name":"Nickel","default_purity":99.9},"Ti":{"name":"Titanium","default_purity":99.5},"Sn":{"name":"Tin","default_purity":99.9},"Pb":{"name":"Lead","default_purity":99.97}},"recovery":{"Mg":0.9,"Zn":0.95,"Li":0.85,"Ca":0.85,"Sr":0.9,"Pb":0.95},"pure_additions":["Mg","Zn","Cu","Si","Mn","Fe","Ni","Cr","Ti","Sn","Pb","Ag","Co","Sb","Bi","Al","C"],"master_alloys":[{"name":"Al-50Cu","base":"Al","alloying":{"Cu":50}},{"name":"Al-33Cu","base":"Al","alloying":{"Cu":33}},{"name":"Al-10Mn","base":"Al","alloying":{"Mn":10}},{"name":"Al-20Mn","base":"Al","alloying":{"Mn":20}},{"name":"Al-10Fe","base":"Al","alloying":{"Fe":10}},{"name":"Al-20Si","base":"Al","alloying":{"Si":20}},{"name":"Al-50Si","base":"Al","alloying":{"Si":50}},{"name":"Al-10Cr","base":"Al","alloying":{"Cr":10}},{"name":"Al-10Ni","base":"Al","alloying":{"Ni":10}},{"name":"Al-20Ni","base":"Al","alloying":{"Ni":20}},{"name":"Al-10Ti","base":"Al","alloying":{"Ti":10}},{"name":"Al-5Ti-1B","base":"Al","alloying":{"Ti":5,"B":1},"note":"grain refiner"},{"name":"Al-10Sr","base":"Al","alloying":{"Sr":10},"note":"Si modifier"},{"name":"Al-5Zr","base":"Al","alloying":{"Zr":5}},{"name":"Al-15Zr","base":"Al","alloying":{"Zr":15}},{"name":"Al-2Sc","base":"Al","alloying":{"Sc":2}},{"name":"Al-5V","base":"Al","alloying":{"V":5}},{"name":"Al-5Be","base":"Al","alloying":{"Be":5}},{"name":"Al-5B","base":"Al","alloying":{"B":5}},{"name":"Cu-15P","base":"Cu","alloying":{"P":15},"note":"deoxidiser"},{"name":"Cu-10Mn","base":"Cu","alloying":{"Mn":10}},{"name":"Cu-10Fe","base":"Cu","alloying":{"Fe":10}},{"name":"Cu-10Si","base":"Cu","alloying":{"Si":10}},{"name":"Cu-4Be","base":"Cu","alloying":{"Be":4}},{"name":"Cu-15Zr","base":"Cu","alloying":{"Zr":15}},{"name":"Cu-10Cr","base":"Cu","alloying":{"Cr":10}},{"name":"Mg-30Zr","base":"Mg","alloying":{"Zr":30},"note":"grain refiner"},{"name":"Mg-30Gd","base":"Mg","alloying":{"Gd":30}},{"name":"Mg-30Y","base":"Mg","alloying":{"Y":30}},{"name":"Mg-30Nd","base":"Mg","alloying":{"Nd":30}},{"name":"Mg-10Mn","base":"Mg","alloying":{"Mn":10}},{"name":"Fe-75Si","base":"Fe","alloying":{"Si":75},"note":"ferrosilicon"},{"name":"Fe-78Mn","base":"Fe","alloying":{"Mn":78},"note":"ferromanganese"},{"name":"Fe-65Cr","base":"Fe","alloying":{"Cr":65},"note":"ferrochrome"},{"name":"Fe-80V","base":"Fe","alloying":{"V":80},"note":"ferrovanadium"},{"name":"Fe-70Ti","base":"Fe","alloying":{"Ti":70},"note":"ferrotitanium"},{"name":"Fe-65Mo","base":"Fe","alloying":{"Mo":65},"note":"ferromolybdenum"},{"name":"Fe-65Nb","base":"Fe","alloying":{"Nb":65},"note":"ferroniobium"},{"name":"Fe-25P","base":"Fe","alloying":{"P":25},"note":"ferrophosphorus"}]};
+const ELEMENTS = new Set("H Li Be B C N O Na Mg Al Si P S K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Sr Y Zr Nb Mo Ag Cd In Sn Sb Te Ba La Ce Nd Gd W Pb Bi".split(" "));
+const MIN_WEIGH_G = 2.0, OTHER = "Other impurities";
+const NUM = "(\\d+(?:\\.\\d+)?|\\.\\d+)";
+const TOKEN = new RegExp("^(?:" + NUM + "\\s*)?([A-Z][a-z]?)(?:\\s*" + NUM + ")?$");
+
+function mkAdditive(name, composition, kind, note, base) {
+  return { name, composition, kind: kind || "master", note: note || "", base: base || null,
+    alloying() { const o = {}; for (const [e, w] of Object.entries(this.composition)) if (e !== this.base && w > 0) o[e] = w; return o; } };
+}
+function loadDatabase(raw) {
+  const db = JSON.parse(JSON.stringify(raw)); const ad = [];
+  for (const m of db.master_alloys) {
+    const comp = Object.assign({}, m.alloying);
+    const s = Object.values(comp).reduce((a, b) => a + b, 0);
+    comp[m.base] = Math.round((100 - s) * 1e6) / 1e6;
+    ad.push(mkAdditive(m.name, comp, "master", m.note, m.base));
+  }
+  for (const el of db.pure_additions) ad.push(mkAdditive("Pure " + el, { [el]: 100 }, "pure", "", el));
+  db.additives = ad; return db;
+}
+function additivesFor(db, base) {
+  return db.additives.filter(a => (a.kind === "master" && a.base === base) || (a.kind === "pure" && a.base !== base));
+}
+function parseAlloyCode(text) {
+  const tokens = text.trim().split(/\s*[-\u2013\u2014]\s*/).map(t => t.trim()).filter(Boolean);
+  if (!tokens.length) throw new Error("Nothing to read. Try something like Al-4.5Cu-0.5Mg.");
+  let balance = null; const amounts = {};
+  for (const t of tokens) {
+    const m = TOKEN.exec(t);
+    if (!m) throw new Error(`I couldn't read '${t}'. Use element symbols with a capital letter, e.g. Al-4.5Cu-0.5Mg.`);
+    const [, pre, el, post] = m;
+    if (!ELEMENTS.has(el)) throw new Error(`'${el}' is not a recognised element symbol.`);
+    if (pre && post) throw new Error(`'${t}' has two numbers - use either 4.5Cu or Cu4.5.`);
+    if (el in amounts || el === balance) throw new Error(`${el} appears more than once.`);
+    const num = pre || post;
+    if (num == null) {
+      if (balance !== null) throw new Error("Only one element can be the balance (the one without a number).");
+      balance = el;
+    } else {
+      if (parseFloat(num) <= 0) throw new Error(`The amount of ${el} must be greater than 0.`);
+      amounts[el] = parseFloat(num);
+    }
+  }
+  return [balance, amounts];
+}
+function parsePairs(text) {
+  const cleaned = text.replace(/[=:%,;]/g, " ");
+  const re = new RegExp("([A-Z][a-z]?)\\s*" + NUM, "g");
+  const pairs = [...cleaned.matchAll(re)];
+  const leftover = cleaned.replace(re, "").trim();
+  if (!pairs.length || leftover) throw new Error("Use element symbol then amount, e.g. Fe 0.15, Si 0.08.");
+  const out = {};
+  for (const [, el, num] of pairs) {
+    if (!ELEMENTS.has(el)) throw new Error(`'${el}' is not a recognised element symbol.`);
+    if (el in out) throw new Error(`${el} appears more than once.`);
+    if (parseFloat(num) <= 0) throw new Error(`The amount of ${el} must be greater than 0.`);
+    out[el] = parseFloat(num);
+  }
+  return out;
+}
+function parseComposition(text, base) {
+  text = text.trim(); let amounts;
+  if (text.includes("-") || text.includes("\u2013")) {
+    const [balance, a] = parseAlloyCode(text); amounts = a;
+    if (balance && balance !== base) throw new Error(`That alloy is written as ${balance}-based, but your base metal is ${base}.`);
+  } else amounts = parsePairs(text);
+  delete amounts[base];
+  if (!Object.keys(amounts).length) throw new Error("No alloying elements found.");
+  if (Object.values(amounts).reduce((a, b) => a + b, 0) >= 100) throw new Error("The alloying elements add up to 100 wt% or more.");
+  return amounts;
+}
+function parseAdditiveCode(text, base) {
+  let [balance, amounts] = parseAlloyCode(text);
+  const total = Object.values(amounts).reduce((a, b) => a + b, 0);
+  if (total > 100 + 1e-9) throw new Error(`'${text}' adds up to more than 100 wt%.`);
+  const comp = Object.assign({}, amounts);
+  if (balance === null && Math.abs(total - 100) > 1e-9) balance = base;
+  if (balance) comp[balance] = Math.round((100 - total) * 1e6) / 1e6;
+  return mkAdditive(text.trim(), comp, "custom", "typed by user", balance || base);
+}
+function parseWeight(text) {
+  const m = new RegExp("^\\s*" + NUM + "\\s*(kg|kilograms?|g|grams?)?\\s*$").exec(text.toLowerCase());
+  if (!m) throw new Error("Enter a weight like 1000, 500 g or 2.5 kg.");
+  const g = parseFloat(m[1]) * ((m[2] || "").startsWith("k") ? 1000 : 1);
+  if (!(g > 0 && g <= 1e7)) throw new Error("The weight must be greater than 0 and at most 10 000 kg.");
+  return g;
+}
+function solve(M, v) {
+  const n = v.length; const a = M.map((row, i) => row.slice().concat([v[i]]));
+  for (let c = 0; c < n; c++) {
+    let p = c; for (let r = c; r < n; r++) if (Math.abs(a[r][c]) > Math.abs(a[p][c])) p = r;
+    if (Math.abs(a[p][c]) < 1e-14) throw new Error("singular");
+    [a[c], a[p]] = [a[p], a[c]];
+    for (let r = 0; r < n; r++) if (r !== c) { const k = a[r][c] / a[c][c]; for (let cc = c; cc <= n; cc++) a[r][cc] -= k * a[c][cc]; }
+  }
+  return a.map((row, i) => row[n] / row[i]);
+}
+function lsq(A, b, cols) {
+  const N = cols.map(i => cols.map(k => A.reduce((s, row) => s + row[i] * row[k], 0)));
+  const v = cols.map(i => A.reduce((s, row, idx) => s + row[i] * b[idx], 0));
+  return solve(N, v);
+}
+function nnls(A, b, tol = 1e-9, maxiter = 500) {
+  const m = A.length, n = m ? A[0].length : 0; let x = new Array(n).fill(0); let P = []; const banned = new Set();
+  for (let it = 0; it < maxiter; it++) {
+    const r = b.map((bi, i) => bi - A[i].reduce((s, a, j) => s + a * x[j], 0));
+    const w = Array.from({ length: n }, (_, j) => A.reduce((s, row, i) => s + row[j] * r[i], 0));
+    const cand = []; for (let j = 0; j < n; j++) if (!P.includes(j) && !banned.has(j) && w[j] > tol) cand.push(j);
+    if (!cand.length) break;
+    P.push(cand.reduce((best, j) => (w[j] > w[best] ? j : best), cand[0]));
+    while (P.length) {
+      let z;
+      try { z = lsq(A, b, P); } catch (e) { banned.add(P.pop()); break; }
+      if (z.every(zi => zi > 0)) { x = new Array(n).fill(0); P.forEach((j, k) => { x[j] = z[k]; }); break; }
+      const zfull = new Array(n).fill(0); P.forEach((j, k) => { zfull[j] = z[k]; });
+      let alpha = Infinity;
+      for (const j of P) if (zfull[j] <= 0 && x[j] - zfull[j] > 0) alpha = Math.min(alpha, x[j] / (x[j] - zfull[j]));
+      x = x.map((xi, i) => xi + alpha * (zfull[i] - xi));
+      P = P.filter(j => x[j] > tol);
+      for (let j = 0; j < n; j++) if (!P.includes(j)) x[j] = 0;
+    }
+  }
+  return x;
+}
+function suggest(db, base, targets, meltMass) {
+  const pool = additivesFor(db, base), out = [];
+  for (const [el, wt] of Object.entries(targets)) {
+    const need = wt / 100 * meltMass;
+    const masters = pool.filter(a => { const k = Object.keys(a.alloying()); return a.kind === "master" && k.length === 1 && k[0] === el; })
+      .sort((a, b) => b.composition[el] - a.composition[el]);
+    const pure = pool.filter(a => a.kind === "pure" && a.base === el);
+    if (masters.length) {
+      let choice = masters.find(a => need / (a.composition[el] / 100) >= MIN_WEIGH_G), why;
+      if (!choice) { choice = masters[masters.length - 1]; why = "most dilute option, so the amount is easy to weigh"; }
+      else if (choice === masters[0]) why = "most concentrated option: smallest addition";
+      else why = "more dilute than the richest option, so the amount is easy to weigh";
+      out.push({ el, additive: choice, why, alts: masters.filter(a => a !== choice).concat(pure).map(a => a.name) });
+    } else if (pure.length) out.push({ el, additive: pure[0], why: `${el} is normally added as pure metal (no standard ${base} master alloy in the database)`, alts: [] });
+    else out.push({ el, additive: null, why: "nothing in the database - type your own, e.g. Al-30Cu", alts: [] });
+  }
+  return out;
+}
+function calculate(base, purity, impurities, targets, additives, meltMass, recoveryIn) {
+  const M = Number(meltMass);
+  const res = { ok: false, errors: [], warnings: [], meltMass: M, base, purity, baseMass: 0, additiveMasses: [], totalCharge: 0, finalMass: 0, composition: {}, targets: Object.assign({}, targets) };
+  const recovery = {}; for (const [e, r] of Object.entries(recoveryIn || {})) if (e !== base) recovery[e] = r;
+  const R = e => (e in recovery ? recovery[e] : 1.0);
+  const elements = Object.keys(targets), sum = o => Object.values(o).reduce((a, b) => a + b, 0);
+  if (M <= 0) res.errors.push("The casting weight must be greater than zero.");
+  if (base in targets) res.errors.push(`${base} is the base metal; list only the alloying elements.`);
+  const named = sum(impurities), spare = 100 - purity;
+  if (named > spare + 1e-9) res.errors.push(`The named impurities (${+named.toPrecision(6)} wt%) exceed 100 - purity (${+spare.toPrecision(6)} wt%).`);
+  const missing = elements.filter(e => !additives.some(a => (a.composition[e] || 0) > 0));
+  if (missing.length) res.errors.push("None of the chosen additives supplies: " + missing.join(", ") + ".");
+  if (res.errors.length) return res;
+  const frac = { [base]: purity / 100 };
+  for (const [e, p] of Object.entries(impurities)) frac[e] = (frac[e] || 0) + p / 100;
+  const other = Math.max(0, (spare - named) / 100);
+  const baseFactor = Object.entries(frac).reduce((s, [x, f]) => s + f * R(x), 0) + other;
+  const alloyFactor = additives.map(a => Object.entries(a.composition).reduce((s, [x, w]) => s + w / 100 * R(x), 0));
+  const A = elements.map(e => additives.map(a => (a.composition[e] || 0) / 100));
+  let b = M, masses = new Array(additives.length).fill(0);
+  for (let i = 0; i < 200; i++) {
+    const need = elements.map(e => Math.max(0, targets[e] / 100 * M - b * (frac[e] || 0) * R(e)) / R(e));
+    masses = nnls(A, need);
+    const bNew = (M - masses.reduce((s, m, k) => s + m * alloyFactor[k], 0)) / baseFactor;
+    if (bNew < 0 || Math.abs(bNew - b) < 1e-10) { b = bNew; break; }
+    b = bNew;
+  }
+  if (b < -1e-9) { res.errors.push(`The additions alone weigh ${sum(Object.fromEntries(masses.map((m, i) => [i, m]))).toLocaleString("en", { maximumFractionDigits: 1 })} g, more than the ${M.toLocaleString("en", { maximumFractionDigits: 0 })} g melt. Use more concentrated master alloys.`); return res; }
+  b = Math.max(b, 0);
+  const totals = {}; const add = (x, v) => { totals[x] = (totals[x] || 0) + v; };
+  for (const [x, f] of Object.entries(frac)) add(x, b * f);
+  add(OTHER, b * other);
+  additives.forEach((a, k) => { for (const [x, w] of Object.entries(a.composition)) add(x, masses[k] * w / 100); });
+  const final = {}; for (const [x, t] of Object.entries(totals)) if (t > 0) final[x] = t * R(x);
+  const finalMass = sum(final), pct = {}; for (const [x, m] of Object.entries(final)) pct[x] = m / finalMass * 100;
+  for (const e of elements) {
+    const got = pct[e] || 0;
+    if (Math.abs(got - targets[e]) > 0.001) res.errors.push(`${e} comes out at ${got.toFixed(3)} wt% instead of ${targets[e]} wt%. The chosen additives bring other elements in fixed ratios, so the target cannot be hit exactly.`);
+    if (b * (frac[e] || 0) * R(e) > targets[e] / 100 * M + 1e-9) res.warnings.push(`The base metal already contains more ${e} than the target.`);
+  }
+  Object.entries(pct).sort((a, b2) => b2[1] - a[1]).forEach(([x, v]) => {
+    if (!(x in targets) && x !== base && x !== OTHER && v > 0.01) res.warnings.push(`The chosen additives also bring ${x} (${v.toFixed(3)} wt%), which is not in your target.`);
+  });
+  additives.forEach((a, k) => {
+    const m = masses[k];
+    if (m < 1e-6) res.warnings.push(`${a.name} is not needed - another chosen additive already supplies that element.`);
+    else if (m < 0.5) res.warnings.push(`Only ${m.toFixed(3)} g of ${a.name} is needed: hard to weigh accurately. Consider a more dilute master alloy.`);
+  });
+  res.baseMass = b; res.additiveMasses = additives.map((a, k) => [a, masses[k]]);
+  res.totalCharge = b + masses.reduce((s, m) => s + m, 0); res.finalMass = finalMass; res.composition = pct; res.ok = !res.errors.length;
+  return res;
+}
+
+const $ = id => document.getElementById(id);
+const db = loadDatabase(DB_RAW);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const f2 = x => x.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtG = g => g >= 0.995 ? f2(g) : g.toFixed(3);
+const fmtPct = p => p >= 1 ? p.toFixed(3) : (p >= 0.01 ? p.toFixed(4) : p.toFixed(5));
+let lastReport = "";
+
+for (const [sym, m] of Object.entries(db.base_metals)) $("base").add(new Option(`${m.name} (${sym})`, sym));
+$("base").value = "Al";
+function onBase() {
+  const b = $("base").value; $("purity").value = db.base_metals[b].default_purity;
+  const pool = additivesFor(db, b);
+  $("adlist").innerHTML = pool.map((a, i) => {
+    const comp = Object.entries(a.composition).filter(([e]) => e !== a.base || a.kind === "master").map(([e, w]) => `${e} ${+w.toPrecision(5)}`).join(", ");
+    return `<label class="check"><input type="checkbox" data-i="${i}"><span>${esc(a.name)} <span class="hint">${a.kind === "pure" ? "" : esc(comp)}${a.note ? " · " + esc(a.note) : ""}</span></span></label>`;
+  }).join("");
+}
+$("base").addEventListener("change", onBase); onBase(); $("purity").value = 99.99;
+document.querySelectorAll("input[name=mode]").forEach(r => r.addEventListener("change", () => { $("manual").hidden = document.querySelector("input[name=mode]:checked").value !== "manual"; }));
+
+function renderRec() {
+  const base = $("base").value; let targets = {};
+  try { targets = parseComposition($("target").value, base); } catch (e) { }
+  const old = {}; document.querySelectorAll("#rec input").forEach(i => { old[i.dataset.el] = i.value; });
+  const els = Object.keys(db.recovery).filter(e => e in targets && e !== base);
+  $("rec").innerHTML = els.length ? els.map(e => `<div><label for="rec_${e}" style="margin-top:0">${e} recovery %</label><input type="number" id="rec_${e}" data-el="${e}" step="any" min="1" max="100" value="${old[e] || +(db.recovery[e] * 100).toFixed(2)}"></div>`).join("") : `<p class="small" style="grid-column:1/-1;margin:4px 0 0">None of your target elements normally burns off much, so no losses are applied.</p>`;
+}
+["target", "base"].forEach(id => $(id).addEventListener("input", renderRec)); $("base").addEventListener("change", renderRec); renderRec();
+
+function msgs(list, cls) { return list.map(m => `<div class="msg ${cls}">${esc(m)}</div>`).join(""); }
+function run() {
+  const out = $("out"); const errs = [];
+  const base = $("base").value;
+  const purity = parseFloat($("purity").value);
+  if (!(purity > 0 && purity <= 100)) errs.push("Enter a purity between 0 and 100 wt%.");
+  let imp = {}, targets = {}, mass = 0;
+  try { const t = $("imp").value.trim(); if (t) imp = parsePairs(t); } catch (e) { errs.push("Impurities: " + e.message); }
+  try { targets = parseComposition($("target").value, base); } catch (e) { errs.push("Target: " + e.message); }
+  try { mass = parseWeight($("weight").value); } catch (e) { errs.push("Weight: " + e.message); }
+  if (errs.length) { out.innerHTML = msgs(errs, "err"); return; }
+
+  let additives = [], notes = [];
+  const mode = document.querySelector("input[name=mode]:checked").value;
+  if (mode === "auto") {
+    const sug = suggest(db, base, targets, mass); const seen = new Set();
+    for (const s of sug) {
+      if (!s.additive) { errs.push(`${s.el}: ${s.why}. Switch to “I’ll choose” and type your own master alloy.`); continue; }
+      if (!seen.has(s.additive.name)) { seen.add(s.additive.name); additives.push(s.additive); }
+      notes.push(`${s.el}: ${s.additive.name} (${s.why})` + (s.alts.length ? `. Alternatives: ${s.alts.join(", ")}` : ""));
+    }
+  } else {
+    const pool = additivesFor(db, base);
+    document.querySelectorAll("#adlist input:checked").forEach(c => additives.push(pool[+c.dataset.i]));
+    for (const t of $("custom").value.split(",").map(s => s.trim()).filter(Boolean)) {
+      try { additives.push(parseAdditiveCode(t, base)); } catch (e) { errs.push(`Master alloy “${t}”: ${e.message}`); }
+    }
+    if (!additives.length && !errs.length) errs.push("Tick at least one material, or type your own master alloy.");
+  }
+  if (errs.length) { out.innerHTML = msgs(errs, "err"); return; }
+
+  const rec = {};
+  if ($("burn").checked) document.querySelectorAll("#rec input").forEach(i => {
+    const v = parseFloat(i.value); if (v > 0 && v <= 100) rec[i.dataset.el] = v / 100;
+  });
+  const res = calculate(base, purity, imp, targets, additives, mass, rec);
+  if (res.errors.length && !res.additiveMasses.length) { out.innerHTML = msgs(res.errors, "err"); return; }
+
+  const bm = db.base_metals[base];
+  const rows = [[`${bm.name} (${purity}% pure)`, res.baseMass]].concat(res.additiveMasses.map(([a, m]) => [a.name, m]));
+  const loss = res.totalCharge - res.finalMass;
+  let html = msgs(res.errors, "err");
+  if (notes.length) html += `<div class="card"><h2>Suggested materials</h2>${notes.map(n => `<p class="small" style="margin:4px 0">${esc(n)}</p>`).join("")}</div>`;
+  html += `<div class="card"><h2>Weigh out</h2><div class="scroll"><table><thead><tr><th>Material</th><th>Weight (g)</th><th>% of charge</th></tr></thead><tbody>` +
+    rows.map(([n, m]) => `<tr><td>${esc(n)}</td><td>${fmtG(m)}</td><td>${f2(m / res.totalCharge * 100)}</td></tr>`).join("") +
+    `<tr class="total"><td>Total charge to melt</td><td>${f2(res.totalCharge)}</td><td>100.00</td></tr></tbody></table></div>` +
+    (loss > 0.005 ? `<p class="small">Expected burn-off: ${f2(loss)} g, leaving a ${res.finalMass.toLocaleString("en", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} g casting.</p>` : `<p class="small">No burn-off applied. The casting weighs ${res.finalMass.toLocaleString("en", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} g.</p>`) + `</div>`;
+  const comp = res.composition, tEls = Object.keys(targets);
+  let crow = tEls.map(e => { const g = comp[e] || 0; const d = g - targets[e]; return `<tr><td>${e}</td><td>${targets[e]}</td><td>${g.toFixed(3)}</td><td>${(d > -0.0005 ? "+" : "−") + Math.abs(d).toFixed(3)}</td></tr>`; }).join("");
+  crow += `<tr><td>${base} (balance)</td><td>–</td><td>${fmtPct(comp[base] || 0)}</td><td></td></tr>`;
+  const extras = Object.entries(comp).filter(([x]) => x !== base && !(x in targets)).sort((a, b) => b[1] - a[1]);
+  crow += extras.map(([x, v]) => `<tr><td>${esc(x)}</td><td>–</td><td>${fmtPct(v)}</td><td></td></tr>`).join("");
+  html += `<div class="card"><h2>Composition check (wt%)</h2><div class="scroll"><table><thead><tr><th>Element</th><th>Target</th><th>Achieved</th><th>Diff</th></tr></thead><tbody>${crow}</tbody></table></div></div>`;
+  if (res.warnings.length) html += msgs(res.warnings, "warn");
+  html += `<div class="actions"><button id="copy">Copy report</button></div>`;
+  out.innerHTML = html; out.scrollIntoView({ behavior: "smooth", block: "start" });
+
+  const L = ["MeltCalc report", `Base: ${bm.name} ${purity}%` + (Object.keys(imp).length ? ` (impurities: ${Object.entries(imp).map(([e, v]) => e + " " + v).join(", ")})` : ""),
+    `Target: ${tEls.map(e => e + " " + targets[e]).join(", ")} wt%`, `Casting weight: ${mass} g`,
+    "Burn-off: " + (Object.keys(rec).length ? Object.entries(rec).map(([e, r]) => `${e} ${+(r * 100).toFixed(2)}%`).join(", ") : "none"), "", "Weigh out:"]
+    .concat(rows.map(([n, m]) => `  ${n}: ${fmtG(m)} g`), [`  Total charge: ${f2(res.totalCharge)} g`, "", "Composition (wt%):"],
+      tEls.map(e => `  ${e}: target ${targets[e]}, achieved ${(comp[e] || 0).toFixed(3)}`), [`  ${base} (balance): ${fmtPct(comp[base] || 0)}`]);
+  lastReport = L.join("\n");
+  $("copy").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(lastReport); $("copy").textContent = "Copied"; }
+    catch (e) { const ta = document.createElement("textarea"); ta.value = lastReport; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); $("copy").textContent = "Copied"; } catch (e2) { $("copy").textContent = "Copy failed"; } ta.remove(); }
+  });
+}
+$("go").addEventListener("click", run);
+["target", "weight", "imp", "purity", "custom"].forEach(id => $(id).addEventListener("keydown", e => { if (e.key === "Enter") run(); }));
+</script>
+</body>
+</html>
